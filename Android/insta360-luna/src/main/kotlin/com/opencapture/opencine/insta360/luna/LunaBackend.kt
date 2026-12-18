@@ -161,6 +161,7 @@ class LunaBackend(
     override val trackFrames: Flow<CameraTrackFrame> = trackFlow.asSharedFlow()
     private val noticeFlow = MutableSharedFlow<CameraNotice>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val notices: Flow<CameraNotice> = noticeFlow.asSharedFlow()
+    val captureStates = MutableSharedFlow<Long>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Receive thread only. The camera repeats the frame with every video frame; only changes go out. */
     private var lastTrack: LunaTrackFrame? = null
     private var connectJob: Job? = null
@@ -729,7 +730,11 @@ class LunaBackend(
                 lastVideoAt.set(android.os.SystemClock.elapsedRealtime())
                 video.tryEmit(EncodedVideoFrame(bytes, tick, frameGeneration))
             },
-            notify = { message -> val note = LunaNotification.parse(message.code, message.body); scope.launch { handle(note) } },
+            notify = { message ->
+//                android.util.Log.w("OpenInstaCine", "Luna notify code=${message.code} len=${message.body.size}")
+                val note = LunaNotification.parse(message.code, message.body)
+                scope.launch { handle(note) }
+            },
             track = { frame -> if (frame != lastTrack) { lastTrack = frame; frame.shared?.let(trackFlow::tryEmit) } },
             imu = { samples ->
                 val now = android.os.SystemClock.elapsedRealtime()
@@ -955,7 +960,13 @@ class LunaBackend(
         session?.ingest(update)
         publish()
     }
-    private fun applyCapture(status: LunaCaptureStatus) { capture = status; session?.ingest(status); publish() }
+    private fun applyCapture(status: LunaCaptureStatus) {
+//        android.util.Log.w("OpenInstaCine", "Luna capture state=${status.state} sec=${status.captureSeconds} sub=${status.submode}")
+        capture = status
+        captureStates.tryEmit(status.state)
+        session?.ingest(status)
+        publish()
+    }
     private suspend fun refreshCapture() {
         call(LunaControl.captureStatus)?.let { runCatching { LunaCaptureStatus.fromResponse(it) }.getOrNull() }?.let(::applyCapture)
     }
@@ -1110,6 +1121,12 @@ class LunaBackend(
     override suspend fun setExposureBias(thirds: Int) = send { LunaControl.exposureBias(thirds / 3.0, functionMode) }
     override suspend fun setColorProfile(profile: CameraColorProfile) = with(LunaReadout) { send { LunaControl.colorMode(colors.key(profile), functionMode) } }
     override suspend fun setRecordFormat(id: Long) = send { LunaControl.recordResolution(id, functionMode) }
+    val currentPhotoAspectRatio: Long? get() = settings?.photoAspectRatio
+    val currentPhotoResolution: Long? get() = settings?.photoResolution
+    suspend fun setPhotoResolution4x3(uhd: Boolean = true): Boolean =
+        send { LunaControl.photoResolution4x3(uhd, functionMode) }
+    suspend fun restorePhotoResolution(raw: Long, aspectRatio: Long? = null): Boolean =
+        send { LunaControl.photoResolution(raw, aspectRatio, functionMode) }
     override suspend fun setShootingMode(mode: CameraShootingMode): Boolean {
         val luna = with(LunaReadout) { shootingModes.key(mode) }
         this.mode = luna

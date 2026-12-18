@@ -89,6 +89,30 @@ internal object LunaControl {
         return photographySet(listOf(31, 63, 35), fields + (35 to LunaWire.integer(35, 1)), functionMode)
     }
 
+    /** fw 1.1.15 official app photo size: [40, 63, 30] where 30=4 is 4:3 and 40=33 is UHD 4:3 (34 = STD 4:3). */
+    fun photoResolution4x3(uhd: Boolean = true, functionMode: Int = FUNCTION_MODE_PHOTO): Request {
+        val sizeEnum = if (uhd) 33L else 34L
+        val fields = mapOf(
+            30 to LunaWire.integer(30, 4L),
+            40 to LunaWire.integer(40, sizeEnum),
+        )
+        return photographySet(listOf(40, 63, 30), fields, functionMode)
+    }
+
+    /** Restore exact previously read (aspectRatio = option 30, photoResolution = option 40). */
+    fun photoResolution(raw: Long, aspectRatio: Long? = null, functionMode: Int = FUNCTION_MODE_PHOTO): Request {
+        val ratio = aspectRatio ?: when (raw) {
+            30L -> 1L // 1:1
+            54L -> 2L // 9:16
+            56L -> 6L // 3:4
+            33L, 34L -> 4L // 4:3
+            else -> 0L // 16:9 / default
+        }
+        val fields = mutableMapOf(40 to LunaWire.integer(40, raw))
+        if (ratio > 0L) fields[30] = LunaWire.integer(30, ratio)
+        return photographySet(listOf(40, 63, 30), fields, functionMode)
+    }
+
     /** The shell's independent ISO / shutter drums map onto Luna's four programs. */
     fun exposureProgram(iso: Long?, shutterSeconds: Double?): Int = when {
         iso == null && shutterSeconds == null -> 0
@@ -312,5 +336,5 @@ internal object LunaControl {
     const val REMAINING_TIME = 99
 
     /** Every photography type the monitor shows. */
-    val settingTypes = listOf(6, 7, 18, 20, 21, 24, 31, 33, 35, 39, 40, 43, 46, 53, 72, 73, 91, 92, 93, 100, 104)
+    val settingTypes = listOf(6, 7, 18, 20, 21, 24, 30, 31, 33, 35, 39, 40, 43, 46, 53, 72, 73, 91, 92, 93, 100, 104)
 }

@@ -113,6 +113,7 @@ internal data class LunaPhotographySettings(
     val remainingRecordTime: List<Pair<Long, Long>> = emptyList(),
     val iq3AMode: Long? = null,
     val filterStrength: Long? = null,
+    val photoAspectRatio: Long? = null,
 ) {
     val videoResolution get() = recordResolution?.let { LunaVideoResolution.of(it) }
 
@@ -124,12 +125,14 @@ internal data class LunaPhotographySettings(
         if (31 in other.types) other.recordResolution else other.recordResolution ?: recordResolution,
         other.fov ?: fov, if (35 in other.types) other.colorMode else other.colorMode ?: colorMode,
         other.whiteBalanceKelvin ?: whiteBalanceKelvin,
-        other.photoResolution ?: photoResolution, other.faceMetering ?: faceMetering, other.zoom ?: zoom, other.iLog ?: iLog, other.colorRecovery ?: colorRecovery,
+        other.photoResolution ?: photoResolution,
+        other.faceMetering ?: faceMetering, other.zoom ?: zoom, other.iLog ?: iLog, other.colorRecovery ?: colorRecovery,
         other.gimbal ?: gimbal, other.gimbalStatus ?: gimbalStatus, other.afMode ?: afMode,
         // Option 99 rides its own poll: only a reply that carries it replaces the last report.
         if (LunaControl.REMAINING_TIME in other.types || other.remainingRecordTime.isNotEmpty()) other.remainingRecordTime
         else remainingRecordTime,
         other.iq3AMode ?: iq3AMode, other.filterStrength ?: filterStrength,
+        other.photoAspectRatio ?: photoAspectRatio,
     )
 
     companion object {
@@ -144,7 +147,7 @@ internal data class LunaPhotographySettings(
                 exposureBiasTenths = o.u(7)?.let(LunaProto::unzigzag32), filter = o.u(18),
                 stillExposure = o.bytes(20)?.let(LunaExposure::parse), videoExposure = o.bytes(21)?.let(LunaExposure::parse),
                 isoTopLimit = o.u(24), recordResolution = o.u(31), fov = o.u(33), colorMode = o.u(35),
-                whiteBalanceKelvin = o.u(39), photoResolution = o.u(40),
+                whiteBalanceKelvin = o.u(39), photoAspectRatio = o.u(30), photoResolution = o.u(40),
                 // proto3 may omit false: a requested 46 with no value is Matrix.
                 faceMetering = o.b(46) ?: if (46 in types) false else null, zoom = o.double(53), iLog = o.b(72),
                 colorRecovery = o.b(73),
